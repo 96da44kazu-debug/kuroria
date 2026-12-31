@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>クロリア - KURORIA</title>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #111622;
+    --panel: rgba(18, 24, 38, 0.9);
+    --border: #60739c;
+    --accent: #ffe066;
+    --danger: #ef4444;
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'DotGothic16', monospace;
+    color: #fff;
+    touch-action: none;
+  }
+  #game {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    cursor: crosshair;
+  }
+
+  /* 上部HUD */
+  #hud-top {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 10;
+    flex-wrap: wrap;
+  }
+  .hud-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .hud-box {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.4);
+  }
+  .hp-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 96px;
+  }
+  .hp-bar {
+    width: 100%;
+    height: 8px;
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  #hp-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #ef4444, #f87171);
+    transition: width 0.15s ease;
+  }
+  .hud-btn {
+    background: #2b3550;
+    color: #fff;
+    border: 2px solid #7589b5;
+    border-radius: 6px;
+    font-family: 'DotGothic16', monospace;
+    font-size: 11px;
+    padding: 3px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .hud-btn:active { transform: translateY(1px); }
+  .hud-btn.gold { background: #8c640d; border-color: var(--accent); color: #fff8dc; }
+  .hud-btn.danger { background: #6b242c; border-color: #f87171; }
+  .hud-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ボスHPバー */
+  #boss-bar-wrap {
+    display: none;
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(360px, 84vw);
+    background: var(--panel);
+    border: 2px solid #f87171;
+    border-radius: 8px;
+    padding: 4px 10px;
+    z-index: 12;
+    text-align: center;
+  }
+  #boss-name {
+    font-size: 12px;
+    color: #fca5a5;
+    margin-bottom: 3px;
+  }
+  .boss-bar {
+    width: 100%;
+    height: 10px;
+    background: #1f2937;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  #boss-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #b91c1c, #f43f5e);
+    transition: width 0.1s linear;
+  }
+
+  /* トースト通知 */
+  #toast {
+    position: fixed;
+    top: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(18, 24, 38, 0.94);
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    border-radius: 8px;
+    padding: 5px 14px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 30;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ホットバー */
+  #hotbar {
+    position: fixed;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 4px;
+    background: var(--panel);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 5px;
+    z-index: 15;
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+  }
+  .slot {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    background: #1a2133;
+    border: 2px solid #4c5d82;
+    border-radius: 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 17px;
+  }
+  .slot.active {
+    border-color: var(--accent);
+    background: #2b3754;
+    box-shadow: 0 0 10px rgba(255, 224, 102, 0.45);
+  }
+  .slot-name {
+    font-size: 8px;
+    color: #cbd5e1;
+    line-height: 1;
+    margin-top: 1px;
+    max-width: 40px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .slot-cnt {
+    position: absolute;
+    right: 3px;
+    bottom: 1px;
+    font-size: 10px;
+    color: var(--accent);
+    text-shadow: 1px 1px 0 #000;
+  }
+
+  /* スマホ操作パッド */
+  #touch-left {
+    position: fixed;
+    left: 10px;
+    bottom: 70px;
+    display: flex;
+    gap: 8px;
+    z-index: 14;
+  }
+  #touch-right {
+    position: fixed;
+    right: 10px;
+    bottom: 70px;
+    display: flex;
+    gap: 8px;
+    z-index: 14;
+  }
+  .t-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: rgba(30, 38, 58, 0.72);
+    border: 2px solid rgba(148, 163, 184, 0.8);
+    color: #fff;
+    font-family: 'DotGothic16', monospace;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .t-btn:active { background: rgba(96, 115, 156, 0.88); transform: scale(0.95); }
+  .t-btn.jump {
+    width: 62px;
+    height: 62px;
+    background: rgba(180, 76, 76, 0.75);
+    border-color: #fca5a5;
+    font-size: 16px;
+  }
+
+  /* クラフトモーダル */
+  #craft-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 12, 22, 0.72);
+    z-index: 40;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #craft-modal.show { display: flex; }
+  .craft-panel {
+    width: min(440px, 94vw);
+    max-height: 82vh;
+    background: #182032;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+  }
+  .craft-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background: #111827;
+    border-bottom: 2px solid var(--border);
+    font-size: 14px;
+    color: var(--accent);
+  }
+  #craft-list {
+    padding: 10px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .craft-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #222c44;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .craft-row.locked { opacity: 0.6; }
+  .craft-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .craft-icon { font-size: 20px; }
+  .craft-name { font-size: 13px; color: #fff; }
+  .craft-cost { font-size: 10px; color: #cbd5e1; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<!-- 上部HUD -->
+<div id="hud-top">
+  <div class="hud-group">
+    <div class="hud-box">
+      <div class="hp-wrap">
+        <div style="display:flex; justify-content:space-between; font-size:10px;">
+          <span id="hp-txt">HP 100/100</span>
+          <span id="armor-txt" style="color:#93c5fd;">防御:0</span>
+        </div>
+        <div class="hp-bar"><div id="hp-fill"></div></div>
+      </div>
+      <span id="time-txt">☀️ 昼</span>
+      <span id="coord-txt" style="color:#cbd5e1;">森・草原 (0, 0)</span>
+    </div>
+  </div>
+
+  <div class="hud-group">
+    <div class="hud-box">
+      <button class="hud-btn" id="btn-craft" onclick="window.KURORIA.toggleCraft()">🛠️ クラフト</button>
+      <button class="hud-btn" id="btn-mode" onclick="window.KURORIA.toggleCreative()">⚔️ 冒険</button>
+      <button class="hud-btn" onclick="window.KURORIA.summonBoss(0)">👑 ボス1</button>
+      <button class="hud-btn" onclick="window.KURORIA.summonBoss(1)">🐈 ボス2</button>
+      <button class="hud-btn gold" onclick="window.KURORIA.saveWorld(true)">💾 保存</button>
+      <button class="hud-btn danger" onclick="window.KURORIA.resetWorld()">↻ 初期化</button>
+    </div>
+  </div>
+</div>
+
+<!-- ボスHPバー -->
+<div id="boss-bar-wrap">
+  <div id="boss-name">BOSS</div>
+  <div class="boss-bar"><div id="boss-fill"></div></div>
+</div>
+
+<!-- トースト -->
+<div id="toast">セーブしました！</div>
+
+<!-- スマホ操作パッド -->
+<div id="touch-left">
+  <button class="t-btn" id="btn-left">◀</button>
+  <button class="t-btn" id="btn-right">▶</button>
+</div>
+<div id="touch-right">
+  <button class="t-btn jump" id="btn-jump">▲</button>
+</div>
+
+<!-- ホットバー -->
+<div id="hotbar"></div>
+
+<!-- クラフトモーダル -->
+<div id="craft-modal">
+  <div class="craft-panel">
+    <div class="craft-header">
+      <span>🛠️ クラフト（家具・武器・防具）</span>
+      <button class="hud-btn danger" onclick="window.KURORIA.toggleCraft()">閉じる</button>
+    </div>
+    <div id="craft-list"></div>
+  </div>
+</div>
+
+<!-- 分割データ＆コアエンジン読み込み -->
+<script src="data_blocks.js"></script>
+<script src="data_items.js"></script>
+<script src="data_enemies.js"></script>
+<script src="game_core.js"></script>
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    window.KURORIA.init();
+  });
+</script>
+</body>
+</html>
