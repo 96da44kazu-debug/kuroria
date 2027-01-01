@@ -48,6 +48,7 @@
     },
     hotbar: [],
     enemies: [],
+    drops: [],           // 地面に落ちているドロップアイテム
     projectiles: [],
     particles: [],
     floatTexts: [],
@@ -149,6 +150,7 @@
   function generateWorld() {
     state.world = Array.from({ length: WORLD_H }, () => Array(WORLD_W).fill(B.AIR));
     state.enemies = [];
+    state.drops = [];
     state.projectiles = [];
     state.particles = [];
     state.floatTexts = [];
@@ -606,10 +608,20 @@
     if (e.hp <= 0) {
       if (e.drops) {
         e.drops.forEach(d => {
-          state.inv[d.id] = (state.inv[d.id] || 0) + d.count;
+          // 個数分だけドロップアイテムをポンッと飛ばして生成
+          for (let i = 0; i < d.count; i++) {
+            state.drops.push({
+              id: d.id,
+              count: 1,
+              x: e.x + e.w / 2 - 7,
+              y: e.y + e.h / 2 - 7,
+              vx: (Math.random() - 0.5) * 160,
+              vy: -180 - Math.random() * 120,
+              life: 30,         // 30秒で消滅
+              pickupDelay: 0.35 // 出てすぐ吸われないよう一瞬待つ
+            });
+          }
         });
-        rebuildHotbar();
-        renderHotbar();
       }
       if (e.isBoss) {
         showToast(`${e.name} を倒した！`);
@@ -824,6 +836,48 @@
       }
     });
 
+    // ドロップアイテム更新（重力・着地・マグネット回収）
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    state.drops.forEach(item => {
+      item.life -= dt;
+      if (item.pickupDelay > 0) item.pickupDelay -= dt;
+
+      const ix = item.x + 7;
+      const iy = item.y + 7;
+      const dist = Math.hypot(px - ix, py - iy);
+      if (item.pickupDelay <= 0 && dist < 56) {
+        item.vx += ((px - ix) / (dist || 1)) * 680 * dt;
+        item.vy += ((py - iy) / (dist || 1)) * 680 * dt;
+      } else {
+        item.vy = Math.min(480, item.vy + GRAVITY * 0.7 * dt);
+        item.vx *= 0.94;
+      }
+
+      item.x += item.vx * dt;
+      if (isSolidAt(Math.floor((item.x + 7) / TILE), Math.floor((item.y + 7) / TILE))) {
+        item.vx *= -0.4;
+        item.x += item.vx * dt;
+      }
+
+      item.y += item.vy * dt;
+      const footTy = Math.floor((item.y + 14) / TILE);
+      if (item.vy > 0 && isSolidAt(Math.floor((item.x + 7) / TILE), footTy)) {
+        item.y = footTy * TILE - 14;
+        item.vy = 0;
+      }
+
+      if (item.pickupDelay <= 0 && dist < 22) {
+        state.inv[item.id] = (state.inv[item.id] || 0) + item.count;
+        const name = B_INFO[item.id] ? B_INFO[item.id].name : 'アイテム';
+        addFloatText(px, player.y - 10, `+${name}`, '#67e8f9');
+        rebuildHotbar();
+        renderHotbar();
+        item.life = 0;
+      }
+    });
+    state.drops = state.drops.filter(item => item.life > 0);
+
     // 投てき弾
     state.projectiles.forEach(p => {
       p.life -= dt;
@@ -898,6 +952,22 @@
 
     // 敵描画
     state.enemies.forEach(e => drawEnemy(e));
+
+    // ドロップアイテム描画（ふわふわ浮遊）
+    state.drops.forEach(item => {
+      const bob = Math.sin(now * 0.008 + item.x) * 2.5;
+      const sx = item.x - cam.x;
+      const sy = item.y - cam.y + bob;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath();
+      ctx.arc(sx + 7, sy + 7, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(getBlockIcon(item.id), sx + 7, sy + 12);
+    });
 
     // プレイヤー描画
     drawPlayer();
